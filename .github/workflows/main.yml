@@ -1,9 +1,14 @@
-name: Build APK - Linh Kiện Pin Tháp Mười
+name: Build APK - Quản-Lý- Thêm-Sản- Phẩm
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+
+env:
+  APP_NAME: "Quản-Lý- Thêm-Sản- Phẩm"
+  APP_ID: "vn.io.linhkienpinthapmuoi.app"
+  APK_FILE: "Quan-Ly-Them-San-Pham-v1.0.17.apk"
 
 jobs:
   build-apk:
@@ -24,55 +29,163 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 4. Gom file Web vào thư mục www
+      - name: 4. Gom file Web vào thư mục www & cập nhật tên app
         run: |
-          mkdir -p www
-          cp index.html www/
-          [ -f manifest.json ] && cp manifest.json www/ || true
-          [ -f sw.js ] && cp sw.js www/ || true
-          [ -d icons ] && cp -r icons www/ || true
+          set -e
+          INDEX_PATH=$(find . -maxdepth 3 -name 'index.html' -not -path './www/*' -not -path './android/*' -not -path './node_modules/*' | head -n 1)
+          if [ -z "$INDEX_PATH" ]; then
+            echo "ERROR: Không tìm thấy index.html trong repository!"
+            exit 1
+          fi
+          APP_DIR=$(dirname "$INDEX_PATH")
+          rm -rf www && mkdir -p www
+          cp "$APP_DIR/index.html" www/
+          [ -f "$APP_DIR/manifest.json" ] && cp "$APP_DIR/manifest.json" www/ || true
+          [ -f "$APP_DIR/sw.js" ] && cp "$APP_DIR/sw.js" www/ || true
+          [ -d "$APP_DIR/icons" ] && cp -r "$APP_DIR/icons" www/ || true
 
-      - name: 5. Khởi tạo Capacitor & Android
+          python3 - <<'PY'
+          import json, os, re
+          app_name = os.environ["APP_NAME"]
+          mp = "www/manifest.json"
+          if os.path.exists(mp):
+              with open(mp, "r", encoding="utf-8") as f:
+                  m = json.load(f)
+              m["name"] = app_name
+              m["short_name"] = app_name
+              with open(mp, "w", encoding="utf-8") as f:
+                  json.dump(m, f, ensure_ascii=False, indent=2)
+          hp = "www/index.html"
+          if os.path.exists(hp):
+              with open(hp, "r", encoding="utf-8") as f:
+                  html = f.read()
+              html = re.sub(r"<title>.*?</title>", f"<title>{app_name}</title>", html, count=1, flags=re.S)
+              with open(hp, "w", encoding="utf-8") as f:
+                  f.write(html)
+          print("Đã cập nhật tên app:", app_name)
+          PY
+
+      - name: 5. Khởi tạo Capacitor & cập nhật strings.xml
         run: |
+          set -e
+          rm -rf android capacitor.config.json capacitor.config.ts
           npm init -y
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          npx cap init "Pin Tháp Mười" "vn.io.linhkienpinthapmuoi.app" --web-dir www
+          npx cap init "$APP_NAME" "$APP_ID" --web-dir www
           npx cap add android
           npx cap sync android
 
-      - name: 6. Gắn Icon 3D mặc định vào APK
-        run: |
-          ICON_SRC="icons/ic_launcher_512.png"
-          if [ -f "$ICON_SRC" ]; then
-            rm -rf android/app/src/main/res/mipmap-anydpi-v26
-            python3 -c "
-          from PIL import Image
-          import os
-          img = Image.open('$ICON_SRC').convert('RGBA')
-          sizes = {'mdpi':48, 'hdpi':72, 'xhdpi':96, 'xxhdpi':144, 'xxxhdpi':192}
-          for d, s in sizes.items():
-              p = f'android/app/src/main/res/mipmap-{d}'
-              os.makedirs(p, exist_ok=True)
-              r = img.resize((s, s), Image.LANCZOS)
-              r.save(f'{p}/ic_launcher.png')
-              r.save(f'{p}/ic_launcher_round.png')
-              r.save(f'{p}/ic_launcher_foreground.png')
-          "
-          fi
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          sp = "android/app/src/main/res/values/strings.xml"
+          app_name = os.environ["APP_NAME"]
+          tree = ET.parse(sp)
+          root = tree.getroot()
+          for el in root.findall("string"):
+              if el.attrib.get("name") in ("app_name", "title_activity_main"):
+                  el.text = app_name
+          tree.write(sp, encoding="utf-8", xml_declaration=True)
+          print("Đã cập nhật strings.xml:", app_name)
+          PY
+          cat android/app/src/main/res/values/strings.xml
 
-      - name: 7. Mở quyền truy cập mạng & biên dịch APK
+      - name: 6. Gắn Icon 3D vào APK (cắt viền trắng & làm trong suốt góc)
         run: |
-          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+          set -e
+          ICON_SRC=$(find . -maxdepth 4 -name 'ic_launcher_512.png' -not -path './android/*' -not -path './node_modules/*' -not -path './www/*' | head -n 1)
+          if [ -z "$ICON_SRC" ]; then
+            ICON_SRC=$(find . -maxdepth 4 -name 'icon-512.png' -not -path './android/*' -not -path './node_modules/*' -not -path './www/*' | head -n 1)
+          fi
+          if [ -z "$ICON_SRC" ]; then
+            ICON_SRC=$(find . -maxdepth 4 -name 'icon-192.png' -not -path './android/*' -not -path './node_modules/*' -not -path './www/*' | head -n 1)
+          fi
+          if [ -z "$ICON_SRC" ]; then
+            echo "ERROR: Không tìm thấy file icon (ic_launcher_512.png / icon-512.png) trong repo!"
+            exit 1
+          fi
+          echo "Sử dụng icon: $ICON_SRC"
+
+          python3 -c "import PIL" 2>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil)
+
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+          find android/app/src/main/res/mipmap-* -name 'ic_launcher*.webp' -delete 2>/dev/null || true
+
+          ICON_SRC="$ICON_SRC" python3 - <<'PY'
+          import os
+          from collections import deque
+          from PIL import Image
+
+          src = os.environ["ICON_SRC"]
+          img = Image.open(src).convert("RGBA")
+          w, h = img.size
+          px = img.load()
+
+          # Cắt bỏ viền trắng thừa quanh icon squircle
+          min_x, min_y, max_x, max_y = w, h, 0, 0
+          for y in range(h):
+              for x in range(w):
+                  r, g, b, a = px[x, y]
+                  if a > 10 and (r < 245 or g < 245 or b < 245):
+                      if x < min_x: min_x = x
+                      if y < min_y: min_y = y
+                      if x > max_x: max_x = x
+                      if y > max_y: max_y = y
+          if max_x > min_x and max_y > min_y:
+              crop = img.crop((min_x, min_y, max_x + 1, max_y + 1))
+              cw, ch = crop.size
+              side = max(cw, ch)
+              sq = Image.new("RGBA", (side, side), (255, 255, 255, 0))
+              sq.paste(crop, ((side - cw) // 2, (side - ch) // 2))
+          else:
+              sq = img
+              side = max(w, h)
+
+          # Làm trong suốt 4 góc trắng bên ngoài icon
+          spx = sq.load()
+          visited = set()
+          q = deque()
+          for x in range(side):
+              q.append((x, 0)); q.append((x, side - 1))
+          for y in range(side):
+              q.append((0, y)); q.append((side - 1, y))
+          while q:
+              x, y = q.popleft()
+              if (x, y) in visited or x < 0 or y < 0 or x >= side or y >= side:
+                  continue
+              visited.add((x, y))
+              r, g, b, a = spx[x, y]
+              if a == 0 or (r > 235 and g > 235 and b > 235):
+                  spx[x, y] = (r, g, b, 0)
+                  q.append((x + 1, y)); q.append((x - 1, y))
+                  q.append((x, y + 1)); q.append((x, y - 1))
+
+          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          for density, s in sizes.items():
+              out_dir = f"android/app/src/main/res/mipmap-{density}"
+              os.makedirs(out_dir, exist_ok=True)
+              resized = sq.resize((s, s), Image.LANCZOS)
+              resized.save(f"{out_dir}/ic_launcher.png", "PNG")
+              resized.save(f"{out_dir}/ic_launcher_round.png", "PNG")
+              resized.save(f"{out_dir}/ic_launcher_foreground.png", "PNG")
+          print("Đã gắn icon 3D vào đầy đủ thư mục mipmap!")
+          PY
+
+      - name: 7. Mở quyền mạng & biên dịch APK
+        run: |
+          set -e
+          grep -q 'usesCleartextTraffic' android/app/src/main/AndroidManifest.xml || \
+            sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: 8. Đổi tên & Xuất file APK
+      - name: 8. Xuất file APK
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk QuanLySanPham_PinThapMuoi_v1.0.17.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_FILE"
 
       - name: 9. Tải file APK lên Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: QuanLySanPham_PinThapMuoi_v1.0.17_APK
-          path: QuanLySanPham_PinThapMuoi_v1.0.17.apk
+          name: Quan-Ly-Them-San-Pham-APK
+          path: ${{ env.APK_FILE }}
