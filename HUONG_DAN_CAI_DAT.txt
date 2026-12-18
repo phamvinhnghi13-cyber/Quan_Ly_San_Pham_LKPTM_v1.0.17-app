@@ -1,0 +1,30 @@
+====================================================================
+  QUẢN LÝ & THÊM SẢN PHẨM - LINH KIỆN PIN THÁP MƯỜI (v1.0.17)
+  Copyright © Mr. Nghi - Linh Kiện Pin Tháp Mười
+  SĐT: 0937915712 | Website: https://linhkienpinthapmuoi.io.vn
+====================================================================
+
+1. CẤU TRÚC BỘ FILE TRONG GÓI ZIP:
+   - index.html               : Ứng dụng chính (chạy Online + PWA)
+   - manifest.json            : Cấu hình cài đặt App lên màn hình chính / APK
+   - sw.js                    : Service Worker hỗ trợ PWA
+   - icons/icon-192.png       : Icon ứng dụng 192x192
+   - icons/icon-512.png       : Icon ứng dụng 512x512
+   - icons/ic_launcher_512.png: Icon chuẩn đóng gói APK Android
+   - wpcode-snippet.php       : Mã PHP dán vào plugin WPCode trên WordPress
+
+2. CÁCH CHẠY ONLINE MƯỢT NHẤT (KHÔNG LỖI CORS):
+   - Tải toàn bộ file giải nén lên thư mục /app/ trên hosting của web.
+   - Mở trình duyệt truy cập: https://linhkienpinthapmuoi.io.vn/app/
+   - Trên điện thoại Android (Chrome): bấm menu (⋮) -> "Cài đặt ứng dụng" để đưa ra màn hình chính như App thật.
+
+3. CÀI ĐẶT MÃ PHP ĐỂ ĐẨY ẢNH & ALBUM QUA WPCODE:
+   - Mở file wpcode-snippet.php, sao chép nội dung (bỏ dòng <?php đầu tiên).
+   - Trên WordPress vào WPCode -> + Add Snippet -> Add Your Custom Code (PHP Snippet).
+   - Dán mã -> Bật công tắc Active -> Bấm Save Snippet.
+
+4. CẤU HÌNH KẾT NỐI TRONG APP:
+   - Mở App -> Tab "Cài đặt".
+   - Nhập URL: https://linhkienpinthapmuoi.io.vn
+   - Nhập Consumer Key (ck_...) và Consumer Secret (cs_...) lấy từ WooCommerce -> Cài đặt -> Nâng cao -> REST API.
+   - Bấm "kiểm tra" -> Chuyển sang "✓ Đã kết nối" (màu xanh lá) là sẵn sàng đồng bộ 2 chiều!
