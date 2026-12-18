@@ -1,0 +1,78 @@
+name: Build APK - Linh Kiện Pin Tháp Mười
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Tải mã nguồn
+        uses: actions/checkout@v4
+
+      - name: 2. Cài đặt Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 3. Cài đặt Java 17 (Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: 4. Gom file Web vào thư mục www
+        run: |
+          mkdir -p www
+          cp index.html www/
+          [ -f manifest.json ] && cp manifest.json www/ || true
+          [ -f sw.js ] && cp sw.js www/ || true
+          [ -d icons ] && cp -r icons www/ || true
+
+      - name: 5. Khởi tạo Capacitor & Android
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Pin Tháp Mười" "vn.io.linhkienpinthapmuoi.app" --web-dir www
+          npx cap add android
+          npx cap sync android
+
+      - name: 6. Gắn Icon 3D mặc định vào APK
+        run: |
+          ICON_SRC="icons/ic_launcher_512.png"
+          if [ -f "$ICON_SRC" ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            python3 -c "
+          from PIL import Image
+          import os
+          img = Image.open('$ICON_SRC').convert('RGBA')
+          sizes = {'mdpi':48, 'hdpi':72, 'xhdpi':96, 'xxhdpi':144, 'xxxhdpi':192}
+          for d, s in sizes.items():
+              p = f'android/app/src/main/res/mipmap-{d}'
+              os.makedirs(p, exist_ok=True)
+              r = img.resize((s, s), Image.LANCZOS)
+              r.save(f'{p}/ic_launcher.png')
+              r.save(f'{p}/ic_launcher_round.png')
+              r.save(f'{p}/ic_launcher_foreground.png')
+          "
+          fi
+
+      - name: 7. Mở quyền truy cập mạng & biên dịch APK
+        run: |
+          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: 8. Đổi tên & Xuất file APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk QuanLySanPham_PinThapMuoi_v1.0.17.apk
+
+      - name: 9. Tải file APK lên Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuanLySanPham_PinThapMuoi_v1.0.17_APK
+          path: QuanLySanPham_PinThapMuoi_v1.0.17.apk
